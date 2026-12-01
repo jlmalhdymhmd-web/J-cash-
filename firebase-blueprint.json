@@ -1,0 +1,465 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "J-CASH registered user profile with Sudanese phone, KYC status, role, and wallet linkage.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "User full legal name" },
+        "phone": { "type": "string", "description": "Sudanese phone number (+249...)" },
+        "email": { "type": "string", "description": "Optional email address" },
+        "role": { "type": "string", "enum": ["CUSTOMER", "AGENT", "MERCHANT", "ADMIN", "ACCOUNTANT", "SUPPORT"] },
+        "kycStatus": { "type": "string", "enum": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "walletId": { "type": "string", "description": "Primary wallet document ID" },
+        "walletNumber": { "type": "string", "description": "Human-readable JC-SD wallet number" },
+        "pinHash": { "type": "string", "description": "SHA-256 salted hash of 4-digit security PIN (never plaintext)" },
+        "phoneVerified": { "type": "boolean" },
+        "sandboxMode": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["ar", "en"] },
+        "avatarBase64": { "type": "string", "description": "Compressed profile avatar thumbnail" },
+        "lastDevice": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "phone", "role", "kycStatus", "accountStatus", "walletId", "walletNumber", "phoneVerified", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized administrative staff member for RBAC enforcement.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF", "ACCOUNTANT", "SUPPORT"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "active", "createdAt"]
+    },
+    "WalletDirectoryEntry": {
+      "title": "WalletDirectoryEntry",
+      "description": "Publicly resolvable minimal directory entry for verifying transfer recipients without exposing PII or balances.",
+      "type": "object",
+      "properties": {
+        "walletId": { "type": "string" },
+        "walletNumber": { "type": "string" },
+        "phone": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["walletId", "walletNumber", "phone", "ownerUid", "displayName", "active", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Independent SDG wallet storing balances in integer piastres/cents (1 SDG = 100 cents).",
+      "type": "object",
+      "properties": {
+        "walletNumber": { "type": "string" },
+        "userId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "availableBalanceCents": { "type": "integer" },
+        "pendingBalanceCents": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["SDG"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "FROZEN", "SUSPENDED"] },
+        "lastTxId": { "type": "string" },
+        "sandboxMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["walletNumber", "userId", "ownerName", "availableBalanceCents", "pendingBalanceCents", "currency", "status", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Atomic financial transaction with unique reference number, idempotency key, fees, and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "referenceNumber": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderWalletId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "receiverUid": { "type": "string" },
+        "receiverWalletId": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "txType": { "type": "string", "enum": ["P2P_PHONE", "P2P_WALLET", "BANK_TRANSFER", "PROVIDER_TRANSFER", "DEPOSIT", "WITHDRAWAL", "TELECOM_RECHARGE", "GAME_APP_PURCHASE", "MERCHANT_PAYMENT", "BILL_PAYMENT", "AGENT_COMMISSION"] },
+        "source": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "feeCents": { "type": "integer" },
+        "discountCents": { "type": "integer" },
+        "totalDebitCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "SUCCESS", "REJECTED", "CANCELLED", "REFUNDED"] },
+        "note": { "type": "string" },
+        "sandboxMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceNumber", "idempotencyKey", "senderUid", "senderWalletId", "senderName", "receiverUid", "receiverWalletId", "receiverName", "txType", "source", "amountCents", "feeCents", "totalDebitCents", "status", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry accounting record (DEBIT or CREDIT) linked to a transaction.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string" },
+        "referenceNumber": { "type": "string" },
+        "walletId": { "type": "string" },
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "accountCategory": { "type": "string", "enum": ["USER_WALLET", "FEE_REVENUE", "SANDBOX_FLOAT", "TELECOM_SETTLEMENT", "AGENT_SETTLEMENT", "MERCHANT_SETTLEMENT"] },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["SDG"] },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "referenceNumber", "walletId", "userId", "entryType", "accountCategory", "amountCents", "currency", "description", "createdAt"]
+    },
+    "AgentAccount": {
+      "title": "AgentAccount",
+      "description": "Cash-in/cash-out agent profile with tier, commission rate, and admin verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentCode": { "type": "string" },
+        "businessName": { "type": "string" },
+        "city": { "type": "string" },
+        "tier": { "type": "string", "enum": ["STANDARD", "CERTIFIED", "MASTER"] },
+        "kycVerified": { "type": "boolean" },
+        "commissionRateBps": { "type": "integer" },
+        "floatBalanceCents": { "type": "integer" },
+        "totalCommissionCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "agentCode", "businessName", "city", "tier", "kycVerified", "commissionRateBps", "floatBalanceCents", "totalCommissionCents", "status", "createdAt", "updatedAt"]
+    },
+    "MerchantAccount": {
+      "title": "MerchantAccount",
+      "description": "Business merchant profile with merchant code, QR payload, and sales totals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantCode": { "type": "string" },
+        "businessName": { "type": "string" },
+        "category": { "type": "string" },
+        "qrPayload": { "type": "string" },
+        "totalSalesCents": { "type": "integer" },
+        "settlementPendingCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantCode", "businessName", "category", "qrPayload", "totalSalesCents", "settlementPendingCents", "status", "createdAt", "updatedAt"]
+    },
+    "MerchantPayment": {
+      "title": "MerchantPayment",
+      "description": "Server-verified merchant QR payment request or checkout invoice.",
+      "type": "object",
+      "properties": {
+        "merchantId": { "type": "string" },
+        "merchantUid": { "type": "string" },
+        "merchantName": { "type": "string" },
+        "payerUid": { "type": "string" },
+        "payerWalletId": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "feeCents": { "type": "integer" },
+        "referenceCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "CANCELLED", "REFUNDED"] },
+        "verifiedOnServer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["merchantId", "merchantUid", "merchantName", "amountCents", "feeCents", "referenceCode", "status", "verifiedOnServer", "createdAt", "updatedAt"]
+    },
+    "DepositRecord": {
+      "title": "DepositRecord",
+      "description": "Wallet deposit via agent or linked bank/provider adapter.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "walletId": { "type": "string" },
+        "agentId": { "type": "string" },
+        "sourceProvider": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "feeCents": { "type": "integer" },
+        "referenceNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "SUCCESS", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "walletId", "sourceProvider", "amountCents", "feeCents", "referenceNumber", "status", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRecord": {
+      "title": "WithdrawalRecord",
+      "description": "Wallet cash-out withdrawal via agent or linked bank.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "walletId": { "type": "string" },
+        "agentId": { "type": "string" },
+        "destinationProvider": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "feeCents": { "type": "integer" },
+        "referenceNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "SUCCESS", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "walletId", "destinationProvider", "amountCents", "feeCents", "referenceNumber", "status", "createdAt", "updatedAt"]
+    },
+    "TelecomOrder": {
+      "title": "TelecomOrder",
+      "description": "Sudanese telecom airtime or internet bundle recharge order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "provider": { "type": "string", "enum": ["ZAIN", "SUDANI", "MTN"] },
+        "serviceType": { "type": "string", "enum": ["AIRTIME", "DATA_BUNDLE"] },
+        "phoneNumber": { "type": "string" },
+        "bundleName": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "feeCents": { "type": "integer" },
+        "referenceNumber": { "type": "string" },
+        "adapterMode": { "type": "string", "enum": ["SANDBOX", "LIVE"] },
+        "status": { "type": "string", "enum": ["PENDING", "SUCCESS", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "provider", "serviceType", "phoneNumber", "bundleName", "amountCents", "feeCents", "referenceNumber", "adapterMode", "status", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Instant financial and security notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["TRANSFER", "DEPOSIT", "WITHDRAWAL", "TELECOM", "GAMES", "BILL", "SECURITY", "ACCOUNT"] },
+        "referenceId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Help center support request or transfer dispute.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ticketNumber": { "type": "string" },
+        "category": { "type": "string", "enum": ["DISPUTE", "ACCOUNT", "TELECOM", "AGENT", "GENERAL"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "relatedTxRef": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "ticketNumber", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "KycRecord": {
+      "title": "KycRecord",
+      "description": "User KYC identity verification submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "nationalIdNumber": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "reviewerNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "nationalIdNumber", "fullName", "phone", "city", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and financial audit log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "resourceType": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "details": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorUid", "action", "resourceType", "resourceId", "details", "createdAt"]
+    },
+    "PaymentProvider": {
+      "title": "PaymentProvider",
+      "description": "External bank, payment aggregator, or telecom adapter configuration.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "providerType": { "type": "string", "enum": ["BANK", "PAYMENT_GATEWAY", "TELECOM", "BILLER"] },
+        "enabled": { "type": "boolean" },
+        "sandboxOnly": { "type": "boolean" },
+        "feeBps": { "type": "integer" },
+        "minFeeCents": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "nameAr", "nameEn", "providerType", "enabled", "sandboxOnly", "feeBps", "minFeeCents", "updatedAt"]
+    },
+    "CommissionRecord": {
+      "title": "CommissionRecord",
+      "description": "Agent commission earned per facilitated deposit or withdrawal.",
+      "type": "object",
+      "properties": {
+        "agentId": { "type": "string" },
+        "userId": { "type": "string" },
+        "txId": { "type": "string" },
+        "txType": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["EARNED", "SETTLED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agentId", "userId", "txId", "txType", "amountCents", "status", "createdAt"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Platform-wide fee, limit, and sandbox control settings.",
+      "type": "object",
+      "properties": {
+        "p2pFeeBps": { "type": "integer" },
+        "minP2pFeeCents": { "type": "integer" },
+        "maxSingleTxCents": { "type": "integer" },
+        "sandboxEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["p2pFeeBps", "minP2pFeeCents", "maxSingleTxCents", "sandboxEnabled", "maintenanceMode", "updatedAt"]
+    },
+    "ServiceConfig": {
+      "title": "ServiceConfig",
+      "description": "Dynamic service configuration for Sudanese banks, telecoms, games, fee/discount rates, and forced app version.",
+      "type": "object",
+      "properties": {
+        "serviceCode": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "category": { "type": "string", "enum": ["BANK", "TELECOM", "GAMES", "APPS", "TRANSFER", "SYSTEM"] },
+        "enabled": { "type": "boolean" },
+        "feePercentage": { "type": "number" },
+        "discountPercentage": { "type": "number" },
+        "minVersionRequired": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceCode", "serviceName", "category", "enabled", "feePercentage", "discountPercentage", "minVersionRequired", "updatedAt"]
+    },
+    "DigitalProduct": {
+      "title": "DigitalProduct",
+      "description": "Digital top-up product for PUBG Mobile, Free Fire, Google Play Cards, and Streaming.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "providerProductId": { "type": "string" },
+        "serviceCode": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["PUBG", "FREE_FIRE", "GOOGLE_PLAY", "STREAMING", "APPS"] },
+        "priceSdgCents": { "type": "integer" },
+        "available": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "providerProductId", "serviceCode", "title", "category", "priceSdgCents", "available", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles isolated per authenticated UID"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "RBAC admin and staff members"
+    },
+    "/wallet_directory/{lookupId}": {
+      "schema": { "$ref": "#/entities/WalletDirectoryEntry" },
+      "description": "Minimal recipient verification directory (no PII/balances)"
+    },
+    "/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "User SDG wallets"
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Atomic wallet transactions"
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable double-entry accounting ledger"
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AgentAccount" },
+      "description": "Agent cash-in/cash-out profiles"
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/MerchantAccount" },
+      "description": "Merchant business accounts"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/MerchantPayment" },
+      "description": "Merchant QR payment invoices"
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/DepositRecord" },
+      "description": "Deposit transaction records"
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRecord" },
+      "description": "Withdrawal transaction records"
+    },
+    "/telecom_services/{serviceId}": {
+      "schema": { "$ref": "#/entities/TelecomOrder" },
+      "description": "Sudanese telecom airtime & bundle orders"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User financial and security notifications"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets and disputes"
+    },
+    "/kyc_records/{kycId}": {
+      "schema": { "$ref": "#/entities/KycRecord" },
+      "description": "KYC verification submissions"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable financial & security audit logs"
+    },
+    "/payment_providers/{providerId}": {
+      "schema": { "$ref": "#/entities/PaymentProvider" },
+      "description": "Configured external provider adapters"
+    },
+    "/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/CommissionRecord" },
+      "description": "Agent earned commission records"
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Global platform fee and sandbox configuration"
+    },
+    "/service_configs/{serviceCode}": {
+      "schema": { "$ref": "#/entities/ServiceConfig" },
+      "description": "Dynamic banks, telecom, games toggles, fees, discounts, and minVersionRequired"
+    },
+    "/digital_products/{productId}": {
+      "schema": { "$ref": "#/entities/DigitalProduct" },
+      "description": "Digital gaming & app store products priced in SDG"
+    }
+  }
+}

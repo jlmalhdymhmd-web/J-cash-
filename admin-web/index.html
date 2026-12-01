@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J-CASH | لوحة تحكم الإدارة</title>
+  <style>
+    :root { --emerald: #006837; --emerald-dark: #004d28; --gold: #c89b3c; --bg: #f5faf7; --ink: #0b1410; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); margin: 0; padding: 24px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header { background: linear-gradient(135deg, var(--emerald-dark), var(--emerald)); color: #fff; padding: 24px; border-radius: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .badge { background: rgba(255,255,255,0.16); padding: 6px 14px; border-radius: 999px; color: #fff4d6; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0; }
+    .card { background: #fff; border: 1px solid #dde9e2; border-radius: 16px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: right; padding: 10px; border-bottom: 1px solid #eef4f0; font-size: 14px; }
+    input[type="number"], input[type="text"] { padding: 6px 10px; border: 1px solid #cddbd3; border-radius: 8px; width: 90px; }
+    button { background: var(--emerald); color: #fff; border: none; padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #475b51; }
+    button.danger { background: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 style="margin:0;">J-CASH | لوحة تحكم الإدارة (جي كاش)</h1>
+        <p style="margin:6px 0 0; opacity:0.85;">إدارة البنوك والألعاب، نسب الخصم والعمولات، تحديث الأسعار حسب الصرف، ومراقبة التحويلات — مرتبطة بـ Firestore</p>
+      </div>
+      <div id="authArea">
+        <span class="badge" id="userBadge">غير مسجل</span>
+        <button id="signInBtn">تسجيل دخول المشرف (Google)</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card"><strong>إجمالي التحويلات</strong><h2 id="kpiTxCount">0</h2></div>
+      <div class="card"><strong>الخدمات المفعلة</strong><h2 id="kpiActiveServices">0</h2></div>
+      <div class="card"><strong>المنتجات الرقمية</strong><h2 id="kpiProductsCount">0</h2></div>
+      <div class="card">
+        <strong>الحد الأدنى لنسخة التطبيق</strong>
+        <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+          <input type="text" id="minVersionInput" value="1.0.0" />
+          <button id="saveVersionBtn">تحديث الإجباري</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h3 style="margin:0;">إدارة الخدمات (البنوك، الاتصالات، الألعاب) والعمولات والخصومات</h3>
+        <button id="seedCatalogBtn">تهيئة الخدمات والباقات الافتراضية</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>الكود</th><th>الخدمة</th><th>الحالة</th><th>الرسوم %</th><th>الخصم %</th><th>إجراء</th></tr>
+        </thead>
+        <tbody id="servicesBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <h3>تحديث أسعار الباقات والألعاب (حسب سعر الصرف SDG)</h3>
+      <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center;">
+        <label>نسبة تعديل جماعي (%):</label>
+        <input type="number" id="fxPctInput" value="0" step="1" />
+        <button id="applyFxBtn">تطبيق على جميع الباقات</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>المنتج</th><th>التصنيف</th><th>السعر (SDG)</th><th>التوفر</th><th>حفظ</th></tr>
+        </thead>
+        <tbody id="productsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>مراقبة كافة التحويلات والعمليات</h3>
+      <table>
+        <thead>
+          <tr><th>المرجع</th><th>المرسل</th><th>المستلم</th><th>النوع</th><th>المبلغ (SDG)</th><th>الرسوم</th><th>الحالة</th></tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+    import { getFirestore, collection, doc, onSnapshot, updateDoc, setDoc, getDocs, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+    // Uses the provisioned J-CASH Firebase project & named database ID
+    const firebaseConfig = {
+      projectId: "gen-lang-client-0475672050",
+      authDomain: "gen-lang-client-0475672050.firebaseapp.com"
+    };
+    const DATABASE_ID = "ai-studio-android-jcash-07d2b3d6-8501-4f18-9161-ddd7333216d6";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app, DATABASE_ID);
+
+    document.getElementById("signInBtn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider());
+
+    onAuthStateChanged(auth, (user) => {
+      document.getElementById("userBadge").textContent = user ? user.email : "غير مسجل";
+      if (!user) return;
+
+      onSnapshot(collection(db, "service_configs"), (snap) => {
+        const tbody = document.getElementById("servicesBody");
+        tbody.innerHTML = "";
+        let activeCount = 0;
+        snap.forEach((d) => {
+          const s = d.data();
+          if (s.enabled) activeCount++;
+          if (d.id === "APP_GLOBAL") {
+            document.getElementById("minVersionInput").value = s.minVersionRequired || "1.0.0";
+          }
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${s.serviceCode}</td>
+            <td>${s.serviceName}</td>
+            <td>${s.enabled ? "مفعل ✅" : "متوقف ⛔"}</td>
+            <td><input type="number" step="0.1" value="${s.feePercentage}" id="fee_${d.id}" /></td>
+            <td><input type="number" step="0.1" value="${s.discountPercentage}" id="disc_${d.id}" /></td>
+            <td>
+              <button onclick="window.saveService('${d.id}', ${!s.enabled})">${s.enabled ? "إيقاف" : "تشغيل"}</button>
+              <button class="secondary" onclick="window.saveRates('${d.id}')">حفظ النسب</button>
+            </td>`;
+          tbody.appendChild(tr);
+        });
+        document.getElementById("kpiActiveServices").textContent = activeCount;
+      });
+
+      onSnapshot(collection(db, "digital_products"), (snap) => {
+        const tbody = document.getElementById("productsBody");
+        tbody.innerHTML = "";
+        document.getElementById("kpiProductsCount").textContent = snap.size;
+        snap.forEach((d) => {
+          const p = d.data();
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${p.title}</td>
+            <td>${p.category}</td>
+            <td><input type="number" value="${(p.priceSdgCents / 100).toFixed(2)}" id="price_${d.id}" /></td>
+            <td>${p.available ? "متاح ✅" : "متوقف ⛔"}</td>
+            <td>
+              <button onclick="window.saveProduct('${d.id}', ${p.available})">تحديث السعر</button>
+              <button class="secondary" onclick="window.saveProduct('${d.id}', ${!p.available})">${p.available ? "إيقاف" : "تفعيل"}</button>
+            </td>`;
+          tbody.appendChild(tr);
+        });
+      });
+
+      onSnapshot(collection(db, "transactions"), (snap) => {
+        const tbody = document.getElementById("txBody");
+        tbody.innerHTML = "";
+        document.getElementById("kpiTxCount").textContent = snap.size;
+        snap.forEach((d) => {
+          const t = d.data();
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${t.referenceNumber}</td>
+            <td>${t.senderName}</td>
+            <td>${t.receiverName}</td>
+            <td>${t.txType}</td>
+            <td>${((t.amountCents || 0) / 100).toFixed(2)}</td>
+            <td>${((t.feeCents || 0) / 100).toFixed(2)}</td>
+            <td>${t.status}</td>`;
+          tbody.appendChild(tr);
+        });
+      });
+    });
+
+    window.saveService = async (id, enabled) => {
+      await updateDoc(doc(db, "service_configs", id), { enabled, updatedAt: serverTimestamp() });
+    };
+    window.saveRates = async (id) => {
+      const feePercentage = parseFloat(document.getElementById(`fee_${id}`).value) || 0;
+      const discountPercentage = parseFloat(document.getElementById(`disc_${id}`).value) || 0;
+      await updateDoc(doc(db, "service_configs", id), { feePercentage, discountPercentage, updatedAt: serverTimestamp() });
+    };
+    window.saveProduct = async (id, available) => {
+      const sdg = parseFloat(document.getElementById(`price_${id}`).value) || 1;
+      await updateDoc(doc(db, "digital_products", id), {
+        priceSdgCents: Math.round(sdg * 100),
+        available,
+        updatedAt: serverTimestamp(),
+      });
+    };
+    document.getElementById("applyFxBtn").onclick = async () => {
+      const pct = parseFloat(document.getElementById("fxPctInput").value) || 0;
+      if (pct === 0) return;
+      const snap = await getDocs(collection(db, "digital_products"));
+      const batch = writeBatch(db);
+      snap.forEach((d) => {
+        const oldCents = d.data().priceSdgCents || 0;
+        const newCents = Math.max(100, Math.round(oldCents * (1 + pct / 100)));
+        batch.update(d.ref, { priceSdgCents: newCents, updatedAt: serverTimestamp() });
+      });
+      await batch.commit();
+    };
+    document.getElementById("seedCatalogBtn").onclick = async () => {
+      const batch = writeBatch(db);
+      const services = [
+        ["APP_GLOBAL", "J-CASH Android App", "SYSTEM", true, 0, 0, "1.0.0"],
+        ["BOK_BANKAK", "بنك الخرطوم (بنكك)", "BANK", true, 0.75, 0, "1.0.0"],
+        ["FAISAL_ISLAMIC", "بنك فيصل الإسلامي (فوري)", "BANK", true, 0.75, 0, "1.0.0"],
+        ["OMDURMAN_OCASH", "بنك أم درمان الوطني (أوكاش)", "BANK", true, 0.75, 0, "1.0.0"],
+        ["SIB_BANK", "البنك الإسلامي السوداني (SIB)", "BANK", true, 0.75, 0, "1.0.0"],
+        ["PUBG_MOBILE", "PUBG Mobile UC", "GAMES", true, 0, 2, "1.0.0"],
+        ["FREE_FIRE", "Free Fire Diamonds", "GAMES", true, 0, 3, "1.0.0"],
+        ["GOOGLE_PLAY", "Google Play Cards", "APPS", true, 1.5, 0, "1.0.0"],
+        ["STREAMING_APPS", "Streaming & Stores", "APPS", true, 1.0, 0, "1.0.0"]
+      ];
+      services.forEach(([serviceCode, serviceName, category, enabled, feePercentage, discountPercentage, minVersionRequired]) => {
+        batch.set(doc(db, "service_configs", serviceCode), {
+          serviceCode, serviceName, category, enabled, feePercentage, discountPercentage, minVersionRequired, updatedAt: serverTimestamp()
+        }, { merge: true });
+      });
+      const products = [
+        ["pubg_60_uc", "PUBG_UC_60", "PUBG_MOBILE", "PUBG Mobile 60 UC", "PUBG", 190000, true],
+        ["pubg_325_uc", "PUBG_UC_325", "PUBG_MOBILE", "PUBG Mobile 325 UC", "PUBG", 920000, true],
+        ["pubg_660_uc", "PUBG_UC_660", "PUBG_MOBILE", "PUBG Mobile 660 UC", "PUBG", 1800000, true],
+        ["ff_100_dia", "FF_DIA_100", "FREE_FIRE", "Free Fire 100 + 10 Diamonds", "FREE_FIRE", 210000, true],
+        ["ff_530_dia", "FF_DIA_530", "FREE_FIRE", "Free Fire 530 Diamonds", "FREE_FIRE", 980000, true],
+        ["gp_10_usd", "GP_CARD_10", "GOOGLE_PLAY", "Google Play Card $10 (US)", "GOOGLE_PLAY", 2450000, true],
+        ["gp_25_usd", "GP_CARD_25", "GOOGLE_PLAY", "Google Play Card $25 (US)", "GOOGLE_PLAY", 6050000, true],
+        ["stream_shahid_1m", "SHAHID_VIP_1M", "STREAMING_APPS", "Shahid VIP 1 Month", "STREAMING", 1400000, true]
+      ];
+      products.forEach(([productId, providerProductId, serviceCode, title, category, priceSdgCents, available]) => {
+        batch.set(doc(db, "digital_products", productId), {
+          productId, providerProductId, serviceCode, title, category, priceSdgCents, available, updatedAt: serverTimestamp()
+        }, { merge: true });
+      });
+      await batch.commit();
+    };
+    document.getElementById("saveVersionBtn").onclick = async () => {
+      const minVersionRequired = document.getElementById("minVersionInput").value.trim() || "1.0.0";
+      await setDoc(doc(db, "service_configs", "APP_GLOBAL"), {
+        serviceCode: "APP_GLOBAL",
+        serviceName: "J-CASH Android App",
+        category: "SYSTEM",
+        enabled: true,
+        feePercentage: 0,
+        discountPercentage: 0,
+        minVersionRequired,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    };
+  </script>
+</body>
+</html>

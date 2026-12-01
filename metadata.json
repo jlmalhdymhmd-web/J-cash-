@@ -1,0 +1,6 @@
+{
+  "name": "J-CASH",
+  "description": "Sudanese digital e-wallet, P2P transfers, telecom top-up, agent & merchant portal, and double-entry ledger system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
